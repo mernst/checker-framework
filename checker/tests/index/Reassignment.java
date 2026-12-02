@@ -12,6 +12,7 @@ import org.checkerframework.checker.index.qual.LTLengthOf;
 import org.checkerframework.checker.index.qual.LessThan;
 import org.checkerframework.checker.index.qual.NonNegative;
 import org.checkerframework.checker.index.qual.SameLen;
+import org.checkerframework.dataflow.qual.Pure;
 
 public class Reassignment {
 
@@ -279,6 +280,36 @@ public class Reassignment {
     void sameFieldOfOtherReceiver(HasLengthField other, @LessThan("#1.length") int i) {
       // :: error: [reassignment.invalidates.type]
       length = 3;
+    }
+  }
+
+  static class HasGetter {
+    int[] f;
+
+    @Pure
+    int[] getF() {
+      return f;
+    }
+
+    // The refined type of `i` names a method call that reads the field `f`.
+    void refinedThroughGetter(int i) {
+      if (i >= 0 && i < getF().length) {
+        f = new int[0];
+        // :: error: [array.access.unsafe.high.range]
+        getF()[i] = 0;
+      }
+    }
+
+    // The declared type of `i` names a method call that reads the field `f`.
+    void declaredThroughGetter(@IndexFor("this.getF()") int i) {
+      // :: error: [reassignment.invalidates.type]
+      f = new int[0];
+      getF()[i] = 0;
+    }
+
+    // `s.length()` does not read a field.
+    void immutableReceiver(String s, @LessThan("#1.length()") int i) {
+      f = new int[0];
     }
   }
 }

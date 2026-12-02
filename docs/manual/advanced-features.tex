@@ -1509,6 +1509,11 @@ warning (Chapter~\ref{suppressing-warnings}) by writing
 \<@SuppressWarnings("keyfor:reassignment.invalidates.type")> on the
 constructor.
 
+A method call in a type, such as \<this.getF()>, might read any field, so
+an assignment to a field also affects a type that contains a method call.
+The exception is a call of an instance method whose receiver and arguments
+cannot be changed by other code, such as \<s.length()> for a \<String s>.
+
 The checker does not check a reassignment against the declared type of a
 field, and it does not account for a method call that reassigns a field
 that a type names.
