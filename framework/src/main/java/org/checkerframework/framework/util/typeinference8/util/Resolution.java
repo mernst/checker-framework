@@ -83,7 +83,7 @@ public final class Resolution {
       }
     }
 
-    // Any variable on which `originalAs` depends may have an instantiation that ignores
+    // Any variable on which `originalAs` depends might have an instantiation that ignores
     // annotations: one resolved below, or one that incorporation already gave an instantiation.
     List<Variable> withDependencies = new ArrayList<>(dependencies.get(originalAs));
 
@@ -128,8 +128,8 @@ public final class Resolution {
   /**
    * Returns {@code vars} and the variables on which they depend, if a variable of {@code boundSet}
    * has an instantiation that ignores annotations (see {@link AbstractType#ignoreAnnotations});
-   * otherwise, returns {@code vars}. Computing the dependencies has the side effect described in
-   * {@link BoundSet#getDependencies(Collection)}.
+   * otherwise, returns {@code vars}. Unlike {@link BoundSet#getDependencies()}, this method does
+   * not add variables to {@code boundSet}.
    *
    * @param vars variables of {@code boundSet}
    * @param boundSet a bound set
@@ -141,7 +141,7 @@ public final class Resolution {
     for (Variable var : boundSet.getInstantiatedVariables()) {
       ProperType instantiation = var.getInstantiation();
       if (instantiation != null && instantiation.ignoreAnnotations) {
-        return new ArrayList<>(boundSet.getDependencies().get(vars));
+        return new ArrayList<>(boundSet.getDependenciesWithoutAddingVariables().get(vars));
       }
     }
     return vars;
@@ -602,9 +602,9 @@ public final class Resolution {
    * @param variable a variable
    * @param lowerBounds a nonempty set of proper types, each of which is a lower bound of {@code
    *     variable} or has the Java type of {@code variable}
-   * @param replaceIgnoredAnnotations if true, and the least upper bound ignores annotations (see
-   *     {@link AbstractType#ignoreAnnotations}) and is not a type variable, then its primary
-   *     annotations are replaced by the least upper bound of the qualifier lower bounds of {@code
+   * @param replaceIgnoredAnnotations true if, when the least upper bound ignores annotations (see
+   *     {@link AbstractType#ignoreAnnotations}) and is not a type variable, its primary annotations
+   *     should be replaced by the least upper bound of the qualifier lower bounds of {@code
    *     variable}, rather than lubbed with them
    * @param context the context
    * @return the least upper bound of {@code lowerBounds}, with the qualifier lower bounds of {@code
@@ -638,7 +638,7 @@ public final class Resolution {
         // do not cover, the ignored annotations remain.
         return lubProperType.withPrimaryAnnotationsReplaced(lubAnnos, false);
       }
-      // `lub` may return a type that shares its AnnotatedTypeMirror with one of `lowerBounds`,
+      // `lub` might return a type that shares its AnnotatedTypeMirror with one of `lowerBounds`,
       // which is still stored in a hash set of bounds.  Replacing annotations in place would
       // change that bound's hash code while it is in the set, so copy before mutating.  Only the
       // primary annotations are changed below, so the copy keeps the origin.
@@ -696,9 +696,11 @@ public final class Resolution {
         if (wildcardLowerBound != null) {
           wildcardLowerBound = wildcardLowerBound.applyInstantiations();
           // `variable` depends on every variable in the capture bound, including those in
-          // `wildcardLowerBound` (see BoundSet#getDependencies), so any variable still in it is
-          // being resolved in this same set.  Like any other lower bound that is not proper, it
-          // is not used (JLS 18.4).
+          // `wildcardLowerBound` (see BoundSet#getDependencies), so any uninstantiated variable
+          // still in it is being resolved in this same set.  It can also still contain an
+          // instantiated variable, whose instantiation InferenceType#applyInstantiations left
+          // unapplied because that instantiation ignores annotations and the result would not be
+          // proper.  Like any other lower bound that is not proper, it is not used (JLS 18.4).
           if (wildcardLowerBound.isProper()) {
             lowerBounds.add((ProperType) wildcardLowerBound);
           }

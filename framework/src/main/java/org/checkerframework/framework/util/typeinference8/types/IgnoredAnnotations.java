@@ -292,7 +292,7 @@ final class IgnoredAnnotations {
    * <p>This method is not commutative: it tests only the ignored positions of {@code type}, and
    * only {@code other} is replaced by its upper bound. For example, if {@code type} has an ignored
    * position and {@code other} has no origin, then {@code ignoredPositionsCorrespondToIgnored(type,
-   * other)} may be false, but {@code ignoredPositionsCorrespondToIgnored(other, type)} is true.
+   * other)} can be false, but {@code ignoredPositionsCorrespondToIgnored(other, type)} is true.
    *
    * @param type a type
    * @param other a type
@@ -544,7 +544,7 @@ final class IgnoredAnnotations {
    * applied}. Ignored positions are found where the corresponding position of {@code origin} is a
    * use of an inference variable.
    *
-   * @param origin a type that may contain uses of the inference variables in {@code map}
+   * @param origin a type that might contain uses of the inference variables in {@code map}
    * @param applied {@code origin} with the current instantiations of those variables applied, apart
    *     from primary annotations; it contains no inference variables. If one of those variables no
    *     longer has an instantiation, then no ignored positions are found within its uses.
@@ -664,7 +664,7 @@ final class IgnoredAnnotations {
    * Calls {@link #collectIgnoredPositions} on corresponding elements of the two lists. Throws
    * {@link BugInCF} if the lists have different lengths.
    *
-   * @param origins types that may contain uses of the inference variables in {@code map}
+   * @param origins types that might contain uses of the inference variables in {@code map}
    * @param appliedTypes {@code origins} with the current instantiations of those variables applied
    * @param map the inference variables of {@code origins}
    * @param qh the qualifier hierarchy
@@ -764,7 +764,8 @@ final class IgnoredAnnotations {
    *
    * @param atm1 a type
    * @param atm2 a type
-   * @param test the test to apply to each pair of corresponding positions; it may side-effect them
+   * @param test the test to apply to each pair of corresponding positions; it might side-effect
+   *     them
    * @return true if {@code test} holds for each pair of corresponding positions
    */
   private static boolean allCorrespondingPositionsMatch(
@@ -782,7 +783,8 @@ final class IgnoredAnnotations {
    *
    * @param atm1 a type
    * @param atm2 a type
-   * @param test the test to apply to each pair of corresponding positions; it may side-effect them
+   * @param test the test to apply to each pair of corresponding positions; it might side-effect
+   *     them
    * @param visitedWildcards the pairs of positions, at least one of which is a wildcard, that have
    *     been tested (see {@link #addPair})
    * @return true if {@code test} holds for each pair of corresponding positions
@@ -865,7 +867,8 @@ final class IgnoredAnnotations {
    *
    * @param types1 a list of types
    * @param types2 a list of types
-   * @param test the test to apply to each pair of corresponding positions; it may side-effect them
+   * @param test the test to apply to each pair of corresponding positions; it might side-effect
+   *     them
    * @param visitedWildcards the pairs of positions, at least one of which is a wildcard, that have
    *     been tested (see {@link #addPair})
    * @return true if {@link #allCorrespondingPositionsMatch} holds for each pair of corresponding

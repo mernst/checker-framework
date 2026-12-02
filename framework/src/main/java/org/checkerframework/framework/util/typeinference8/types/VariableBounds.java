@@ -804,7 +804,7 @@ public class VariableBounds {
   public boolean applyInstantiationsToBounds() {
     boolean changed = false;
     // The instantiation is set from one of this variable's proper EQUAL bounds, so applying
-    // instantiations to the bounds below may replace it.  This is the result of applying
+    // instantiations to the bounds below might replace it.  This is the result of applying
     // instantiations to that bound, or null if the bound is unchanged.
     AbstractType refreshedInstantiation = null;
     for (Set<AbstractType> boundList : bounds.values()) {

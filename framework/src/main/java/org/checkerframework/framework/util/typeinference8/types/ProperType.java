@@ -77,7 +77,7 @@ public class ProperType extends AbstractType {
    *
    * <p>If the current version differs from this field, then the instantiation of some variable in
    * {@link #originVariables} has changed since this type was found to be up to date, so {@link
-   * #type} may hold an instantiation that is no longer current. {@link #applyInstantiations} then
+   * #type} might hold an instantiation that is no longer current. {@link #applyInstantiations} then
    * applies the current instantiations to {@link #origin} again.
    */
   private long upToDateVersion;
@@ -391,7 +391,7 @@ public class ProperType extends AbstractType {
   private static <K extends @NonNull Object, V> @Nullable V getOrCompute(
       Map<K, V> map, K key, Supplier<@Nullable V> compute) {
     // This is `Map.computeIfAbsent`, but the Nullness Checker rejects a mapping function passed to
-    // `computeIfAbsent` that may return null.
+    // `computeIfAbsent` that can return null.
     @Nullable V result = map.get(key);
     if (result == null) {
       result = compute.get();
@@ -416,9 +416,9 @@ public class ProperType extends AbstractType {
     if (fromType == null) {
       return fromOrigin;
     }
-    // The origin's primary annotations are not this type's: they may have been changed since this
+    // The origin's primary annotations are not this type's: they might have been changed since this
     // type was made, for example by UseOfVariable#applyInstantiations or #withAnnotatedType.
-    // `fromOrigin` may be an instantiation that is stored as a bound, so copy before mutating.
+    // `fromOrigin` might be an instantiation that is stored as a bound, so copy before mutating.
     AnnotatedTypeMirror atm = fromOrigin.getAnnotatedType().deepCopy();
     IgnoredAnnotations.copyPrimaryAnnotations(fromType.getAnnotatedType(), atm);
     return fromOrigin.withAnnotatedType(atm, fromType.ignoreAnnotations);
@@ -435,7 +435,7 @@ public class ProperType extends AbstractType {
    * #partFromOrigin}.
    *
    * <p>If this type has an origin, a non-null part is cached in {@link PartCache#listParts}, as in
-   * {@link #partFromOrigin}. The result is a new list, which the caller may mutate.
+   * {@link #partFromOrigin}. The result is a new list, which the caller is permitted to mutate.
    *
    * @param key the kind of part
    * @param part computes the part of a type
@@ -851,7 +851,7 @@ public class ProperType extends AbstractType {
     // TODO: The version covers only the variables that `origin` contains, not the variables in
     // the origins of their instantiations.  If such a variable's instantiation changes, this type
     // stays out of date until incorporation refreshes the instantiation that contains it, and an
-    // ignored position found in the meantime may hold an annotation from the old instantiation.
+    // ignored position found in the meantime might hold an annotation from the old instantiation.
     if (origin == null || instantiationVersion(originVariables) == upToDateVersion) {
       return this;
     }
@@ -861,8 +861,8 @@ public class ProperType extends AbstractType {
     }
     ProperType properResult = (ProperType) result;
     // No ignored position of `origin` affects the primary annotations of this type, so they are
-    // still right, and they may differ from those of `origin` if resolution set them; see
-    // Resolution#lubOfLowerBounds.  `result` is a new type, so its annotated type may be mutated.
+    // still right, and they might differ from those of `origin` if resolution set them; see
+    // Resolution#lubOfLowerBounds.  `result` is a new type, so its annotated type can be mutated.
     AnnotatedTypeMirror resultATM = properResult.getAnnotatedType();
     IgnoredAnnotations.copyPrimaryAnnotations(type, resultATM);
     if (properResult.origin != null && isSameAnnotatedType(resultATM, type)) {
@@ -932,8 +932,8 @@ public class ProperType extends AbstractType {
    *   <li>the same {@link #ignoreAnnotations}.
    * </ul>
    *
-   * <p>Only the primary annotations of the copy's annotated type may be mutated; see {@link
-   * #partFromOrigin}.
+   * <p>A caller is permitted to mutate only the primary annotations of the copy's annotated type;
+   * see {@link #partFromOrigin}.
    *
    * @return a copy of this type
    */

@@ -196,7 +196,8 @@ public abstract class AbstractType {
 
   /**
    * Returns this type with each use of an inference variable that has an instantiation replaced by
-   * that instantiation (see {@link Variable#getInstantiation}). The result may be this type itself.
+   * that instantiation (see {@link Variable#getInstantiation}). The result might be this type
+   * itself.
    *
    * @return this type with the instantiations of its inference variables applied
    */

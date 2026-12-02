@@ -197,8 +197,8 @@ public class UseOfVariable extends AbstractType {
 
   /**
    * Returns a copy of {@code bound} that ignores its primary annotations, and whose annotated type
-   * is a deep copy that may be mutated. If {@code bound} is a proper type, the copy has its origin;
-   * see {@link ProperType#getOrigin}.
+   * is a deep copy, which the caller is permitted to mutate. If {@code bound} is a proper type, the
+   * copy has its origin; see {@link ProperType#getOrigin}.
    *
    * @param bound a type
    * @return a copy of {@code bound} that ignores its primary annotations

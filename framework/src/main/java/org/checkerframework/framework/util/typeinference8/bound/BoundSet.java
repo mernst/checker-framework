@@ -296,6 +296,34 @@ public class BoundSet implements ReductionResult {
     for (Theta t : context.maps.values()) {
       variables.addAll(t.values());
     }
+    Set<Variable> allVariables = new LinkedHashSet<>(variables);
+    allVariables.addAll(additionalVars);
+    return dependenciesAmong(allVariables);
+  }
+
+  /**
+   * Returns the dependencies that {@link #getDependencies()} returns, but without its side effect:
+   * this method does not add the variables of any {@link Theta} to this bound set.
+   *
+   * @return the dependencies between the variables of this bound set and of every {@link Theta}
+   *     created so far in this inference context
+   */
+  public Dependencies getDependenciesWithoutAddingVariables() {
+    Set<Variable> allVariables = new LinkedHashSet<>(variables);
+    for (Theta t : context.maps.values()) {
+      allVariables.addAll(t.values());
+    }
+    return dependenciesAmong(allVariables);
+  }
+
+  /**
+   * Returns the dependencies between the variables in {@code allVariables}, which include the
+   * variables of this bound set, as {@link #getDependencies(Collection)} defines them.
+   *
+   * @param allVariables the variables whose dependencies to compute
+   * @return the dependencies between the variables in {@code allVariables}
+   */
+  private Dependencies dependenciesAmong(Set<Variable> allVariables) {
     Dependencies dependencies = new Dependencies();
 
     // The two rules below apply only to a capture variable for a wildcard, though JLS 18.4 states
@@ -325,8 +353,6 @@ public class BoundSet implements ReductionResult {
         dependencies.putOrAddAll(var, lhsVars);
       }
     }
-    Set<Variable> allVariables = new LinkedHashSet<>(variables);
-    allVariables.addAll(additionalVars);
     for (Variable alpha : allVariables) {
       LinkedHashSet<Variable> alphaDependencies =
           new LinkedHashSet<>(alpha.getBounds().getVariablesContainedInBounds());
