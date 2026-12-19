@@ -3385,6 +3385,67 @@ public class ToIndexFileConverterTest {
   }
 
   /**
+   * A supertype name that an import supplies denotes the type that the winning import names, not
+   * one that a shadowed import names. The classpath class {@code Host.A$B.N} and the stub class
+   * {@code Host.A.B.N} have the same binary name, but are declared differently. Only the stub class
+   * declares {@code StubT}.
+   */
+  @Test
+  public void testSupertypeViaWinningImportNotShadowedImport() throws Exception {
+    String pkg = "org.checkerframework.framework.stub.shadowedimport";
+    Path packageDir = testClassesDirectory(pkg);
+    try {
+      writeClassFiles(
+          packageDir,
+          pkg,
+          "public class Host { public static class A$B { public static class N {} } }",
+          "Host",
+          "Host$A$B",
+          "Host$A$B$N");
+      String pkgPath = pkg.replace('.', '/');
+      String stubHost =
+          String.join(
+              "\n",
+              "package " + pkg + ";",
+              "public class Host {",
+              "  public static class A {",
+              "    public static class B {",
+              "      public static class N {",
+              "        public static class StubT {}",
+              "      }",
+              "    }",
+              "  }",
+              "}");
+
+      // The single-type import, which names the stub class, shadows the import on demand, which
+      // makes available the classpath class.
+      String jaif =
+          convert(
+              "package q;",
+              "import " + pkg + ".Host.A.B.N;",
+              "import " + pkg + ".Host.A$B.*;",
+              "class C extends N {",
+              "  void m(StubT x) {}",
+              "}",
+              stubHost);
+      assertMethod(jaif, "C", "m(L" + pkgPath + "/Host$A$B$N$StubT;)V");
+
+      // The single-type import names the classpath class, which does not declare `StubT`.
+      jaif =
+          convert(
+              "package q;",
+              "import " + pkg + ".Host.A$B.N;",
+              "class C extends N {",
+              "  void m(StubT x) {}",
+              "}",
+              stubHost);
+      assertNoMethod(jaif, "C", "m(L" + pkgPath + "/Host$A$B$N$StubT;)V");
+    } finally {
+      deleteRecursively(packageDir);
+    }
+  }
+
+  /**
    * A supertype that is a member type that cannot be loaded might declare or inherit any member
    * type, so a search for an inherited member type does not skip it. The classpath class {@code
    * Outer} declares a member type {@code N}, whose class file is missing. The stub class {@code

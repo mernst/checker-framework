@@ -1872,6 +1872,36 @@ public class ToIndexFileConverter extends GenericVisitorAdapter<Void, AElement> 
    */
   private @Nullable @BinaryName String resolveInContext(
       @FullyQualifiedName String className, @Nullable CompilationUnit cu) {
+    ContextResolution resolution = resolveInContextQualified(className, cu);
+    return resolution == null ? null : resolution.binaryName();
+  }
+
+  /**
+   * The result of {@link #resolveInContextQualified}.
+   *
+   * @param binaryName the binary name of the class that a type name identifies
+   * @param qualifiedName the fully qualified name that the package or import that the resolution
+   *     used makes of the type name, or null if the binary name is a guess from a type that the
+   *     stub file declares
+   */
+  private record ContextResolution(@BinaryName String binaryName, @Nullable String qualifiedName) {}
+
+  /**
+   * Resolves a type name as {@link #resolveInContext} does, and also returns the fully qualified
+   * name that the single-type import, package, or import on demand that the resolution used makes
+   * of the type name. A shadowed import does not contribute to the result.
+   *
+   * @param className a type name as written in Java source, not necessarily fully qualified
+   * @param cu the stub file's compilation unit in which {@code className} is written, or null for a
+   *     detached node, as for {@link #resolveUncachedOrThrow}
+   * @return the resolution of {@code className}, or null if resolution fails
+   * @throws UndeterminedNameException if whether an identifier names a member type cannot be
+   *     determined
+   * @throws ClassFormatError if the class file of a class that {@code className} might denote
+   *     cannot be read
+   */
+  private @Nullable ContextResolution resolveInContextQualified(
+      @FullyQualifiedName String className, @Nullable CompilationUnit cu) {
     // The package applies only within the compilation unit that declares it (JLS 7.4).  In Java,
     // an import also applies only within the compilation unit that contains it (JLS 7.5).  In a
     // stub file, however, the stub parser gives every compilation unit all of the stub file's
@@ -1888,7 +1918,7 @@ public class ToIndexFileConverter extends GenericVisitorAdapter<Void, AElement> 
       if (qualifiedName != null) {
         String binaryName = classBinaryName(qualifiedName, cu);
         if (binaryName != null) {
-          return binaryName;
+          return new ContextResolution(binaryName, qualifiedName);
         }
       }
     }
@@ -1896,9 +1926,10 @@ public class ToIndexFileConverter extends GenericVisitorAdapter<Void, AElement> 
       // The first identifier of `className` names a type in the current package, not a
       // subpackage, so every later identifier names a member type.  Therefore, search only the
       // stub file's declarations in the current package itself.
+      String qualifiedName = cuPkgName + "." + className;
       String declared = (cu == null) ? null : declaredInPackage(cu, cuPkgName, className);
       if (declared != null) {
-        return declared;
+        return new ContextResolution(declared, qualifiedName);
       }
       // Interpret the later identifiers as member types only if the first identifier names a
       // top-level type of the current package.  Otherwise, a name such as `p.Foo` could denote a
@@ -1916,7 +1947,7 @@ public class ToIndexFileConverter extends GenericVisitorAdapter<Void, AElement> 
         // can supply the name.
         String member = classMemberBinaryName(topLevel, identifiers(className), 1, cu, false);
         if (member != null) {
-          return member;
+          return new ContextResolution(member, qualifiedName);
         }
       }
     }
@@ -1924,7 +1955,7 @@ public class ToIndexFileConverter extends GenericVisitorAdapter<Void, AElement> 
     for (String prefix : context.onDemandImports()) {
       String binaryName = onDemandImportBinaryName(prefix, className, cu);
       if (binaryName != null) {
-        return binaryName;
+        return new ContextResolution(binaryName, prefix + "." + className);
       }
     }
 
@@ -1933,7 +1964,7 @@ public class ToIndexFileConverter extends GenericVisitorAdapter<Void, AElement> 
       // so see whether this class is in that package.
       String binaryName = onDemandImportBinaryName("java.lang", className, cu);
       if (binaryName != null) {
-        return binaryName;
+        return new ContextResolution(binaryName, "java.lang." + className);
       }
     }
 
@@ -1942,18 +1973,19 @@ public class ToIndexFileConverter extends GenericVisitorAdapter<Void, AElement> 
     // stub file names is still converted.
     String guess = onDemandImportGuess(context.onDemandImports(), className, cu, true);
     if (guess != null) {
-      return guess;
+      return new ContextResolution(guess, null);
     }
 
     String binaryName = classBinaryName(className, cu);
     if (binaryName != null) {
-      return binaryName;
+      return new ContextResolution(binaryName, className);
     }
 
     // An import on demand does not make an inaccessible type available, so such a type does not
     // shadow the package that the first identifier of a qualified name names (JLS 6.5.2).  Use a
     // guess from an inaccessible stub-declared type only if the name is not a fully qualified one.
-    return onDemandImportGuess(context.onDemandImports(), className, cu, false);
+    guess = onDemandImportGuess(context.onDemandImports(), className, cu, false);
+    return guess == null ? null : new ContextResolution(guess, null);
   }
 
   /**
@@ -3745,7 +3777,7 @@ public class ToIndexFileConverter extends GenericVisitorAdapter<Void, AElement> 
       CompilationUnit cu = supertype.findCompilationUnit().orElse(null);
       Class<?> clazz =
           declaration == null
-              ? classWithCanonicalName(binaryName, qualifiedNameCandidates(typeName, cu))
+              ? classWithCanonicalName(binaryName, resolvedQualifiedName(typeName, cu, binaryName))
               : namedClasspathClass(declaration, identifiers, cu);
       if (clazz != null && !isDeclaredLike(stubDecl, clazz)) {
         return clazz;
@@ -3770,59 +3802,66 @@ public class ToIndexFileConverter extends GenericVisitorAdapter<Void, AElement> 
   }
 
   /**
-   * Returns the class on the classpath with the given binary name, if its canonical name is one of
-   * the given names. A class whose canonical name is a fully qualified name is the class that the
-   * name denotes, if that name is not obscured. A top-level class {@code p.Outer$Inner}, whose
-   * canonical name is {@code p.Outer$Inner}, is not the class that {@code p.Outer.Inner} denotes.
+   * Returns the class on the classpath with the given binary name, if its canonical name is the
+   * given name. A class whose canonical name is a fully qualified name is the class that the name
+   * denotes, if that name is not obscured. A top-level class {@code p.Outer$Inner}, whose canonical
+   * name is {@code p.Outer$Inner}, is not the class that {@code p.Outer.Inner} denotes.
    *
    * @param binaryName a binary name
-   * @param names fully qualified names that a type name can stand for, as {@link
-   *     #qualifiedNameCandidates} returns them
-   * @return the class on the classpath with binary name {@code binaryName}, or null if there is
-   *     none, it cannot be loaded or read, or its canonical name is not in {@code names}
+   * @param name the fully qualified name that a type name stands for, as {@link
+   *     #resolvedQualifiedName} returns it, or null
+   * @return the class on the classpath with binary name {@code binaryName}, or null if {@code name}
+   *     is null, there is no such class, it cannot be loaded or read, or its canonical name is not
+   *     {@code name}
    */
   private static @Nullable Class<?> classWithCanonicalName(
-      @BinaryName String binaryName, Set<String> names) {
+      @BinaryName String binaryName, @Nullable String name) {
+    if (name == null) {
+      return null;
+    }
     try {
       Class<?> clazz = loadClass(binaryName);
-      return clazz != null && names.contains(clazz.getCanonicalName()) ? clazz : null;
+      return clazz != null && name.equals(clazz.getCanonicalName()) ? clazz : null;
     } catch (LinkageError | SecurityException e) {
       return null;
     }
   }
 
   /**
-   * Returns the fully qualified names that a type name, written in a compilation unit of the stub
-   * file where its first identifier does not name a type in scope, can stand for: the name itself,
-   * as a fully qualified name, and the names that the package and imports of the compilation unit
-   * make of it. For example, via {@code import p.Host.A$B.N;}, the name {@code N} can stand for
-   * {@code p.Host.A$B.N}. The name denotes a class on the classpath whose canonical name is one of
-   * these, rather than a type declaration of the stub file that merely has the same binary name.
+   * Returns the fully qualified name that a type name, written in a compilation unit of the stub
+   * file where its first identifier does not name a type in scope, stands for: the name that the
+   * single-type import, package, or import on demand that resolves the type name makes of it, or
+   * the name itself as a fully qualified name. An import that another import or the package shadows
+   * does not supply the result. For example, via {@code import p.Host.A$B.N;}, the name {@code N}
+   * stands for {@code p.Host.A$B.N}. The name denotes a class on the classpath whose canonical name
+   * is the result, rather than a type declaration of the stub file that merely has the same binary
+   * name.
    *
    * @param typeName a type name as written in the stub file
    * @param cu the stub file's compilation unit in which {@code typeName} is written, or null for a
    *     detached node
-   * @return the fully qualified names that {@code typeName} can stand for
+   * @param binaryName the binary name to which {@code typeName} resolves
+   * @return the fully qualified name that {@code typeName} stands for, or null if it cannot be
+   *     determined or if the resolution of {@code typeName} is a guess from a type that the stub
+   *     file declares
    */
-  private Set<String> qualifiedNameCandidates(
-      @FullyQualifiedName String typeName, @Nullable CompilationUnit cu) {
-    Set<String> result = new HashSet<>();
-    result.add(typeName);
-    ImportContext context = importContext(cu);
-    for (String declName : context.singleTypeImports()) {
-      String merged = mergeImport(declName, typeName);
-      if (merged != null) {
-        result.add(merged);
-      }
+  private @Nullable String resolvedQualifiedName(
+      @FullyQualifiedName String typeName,
+      @Nullable CompilationUnit cu,
+      @BinaryName String binaryName) {
+    // The resolution already succeeded, so this one repeats it.  It must not record any guesses.
+    Set<@BinaryName String> outerUnconfirmed = unconfirmedBinaryNames;
+    unconfirmedBinaryNames = new HashSet<>();
+    try {
+      ContextResolution resolution = resolveInContextQualified(typeName, cu);
+      return resolution != null && binaryName.equals(resolution.binaryName())
+          ? resolution.qualifiedName()
+          : null;
+    } catch (UndeterminedNameException | ClassFormatError e) {
+      return null;
+    } finally {
+      unconfirmedBinaryNames = outerUnconfirmed;
     }
-    if (context.pkgName() != null) {
-      result.add(context.pkgName() + "." + typeName);
-    }
-    for (String prefix : context.onDemandImports()) {
-      result.add(prefix + "." + typeName);
-    }
-    result.add("java.lang." + typeName);
-    return result;
   }
 
   /**
